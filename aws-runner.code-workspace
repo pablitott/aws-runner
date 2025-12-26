@@ -1,0 +1,17 @@
+{
+	"folders": [
+		{
+			"path": "../aws-runner"
+		},
+		{
+			"path": "../.ssh"
+		},
+		{
+			"path": "../.gitlab"
+		},
+		{
+			"path": "../.aws"
+		}
+	],
+	"settings": {}
+}

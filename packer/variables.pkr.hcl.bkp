@@ -1,0 +1,46 @@
+variable "instance_type" {
+  type    = string
+  default = "t3.micro"
+}
+variable "aws_region" {
+  type        = string
+  description = "The AWS region to build the AMI in."
+  default     = "us-gov-east-1" # us-gov-east-1, us-gov-west-1
+}
+variable "ami_name" {
+  type    = string
+  default = "aws-runner-00"
+}
+
+variable "source_ami" {
+  type        = string
+  description = "The base AMI ID to use for building the custom AMI."
+  default     = "ami-007639c83175f0580"
+  # "ami-0b6a3ef371454b8a4"
+}
+
+variable "ssh_username" {
+  type    = string
+  default = "ec2-user"
+}
+
+variable "ssh_keypair_name" {
+  type    = string
+  default = "aws_runner"
+}
+
+variable "aws_vpc_id" {
+  type    = string
+  default = "vpc-0cce60172f0dff3e9" 
+}
+
+variable "aws_subnet_selected" {
+  type    = string
+  default = "subnet-035fe5e7a11b92293"
+}
+
+variable "ami_name_filter" {
+  description = "Name filter for selecting the AMI (e.g., 'Amazon Linux 2023*'). Used in the AMI data source."
+  type        = string
+  default     = "al2023-ami-2023*"
+}

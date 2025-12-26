@@ -1,0 +1,29 @@
+{
+  "Version": "2008-10-17",
+  "Id": "__default_policy_ID",
+  "Statement": [
+    {
+      "Sid": "__default_statement_ID",
+      "Effect": "Allow",
+      "Principal": {
+        "AWS": "*"
+      },
+      "Action": [
+        "SNS:Publish",
+        "SNS:RemovePermission",
+        "SNS:SetTopicAttributes",
+        "SNS:DeleteTopic",
+        "SNS:ListSubscriptionsByTopic",
+        "SNS:GetTopicAttributes",
+        "SNS:AddPermission",
+        "SNS:Subscribe"
+      ],
+      "Resource": "arn:aws-us-gov:sns:us-gov-east-1:812769740018:amazon-linux-2023-ami-updates",
+      "Condition": {
+        "StringEquals": {
+          "AWS:SourceAccount": "812769740018"
+        }
+      }
+    }
+  ]
+}

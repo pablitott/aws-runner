@@ -1,0 +1,35 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Action": [
+                "autoscaling:SetDesiredCapacity",
+                "autoscaling:TerminateInstanceInAutoScalingGroup"
+            ],
+            "Resource": "arn:aws-us-gov:autoscaling:us-gov-east-1:812769740018:autoScalingGroup:*:autoScalingGroupName/aws_gitlab_runner_autoscaling"
+        },
+        {
+            "Effect": "Allow",
+            "Action": [
+                "autoscaling:DescribeAutoScalingGroups",
+                "ec2:DescribeInstances",
+                "ec2:DescribeSpotInstanceRequests"
+            ],
+            "Resource": "*"
+        },
+        {
+            "Effect": "Allow",
+            "Action": [
+                "ec2:GetPasswordData",
+                "ec2-instance-connect:SendSSHPublicKey"
+            ],
+            "Resource": "arn:aws-us-gov:ec2:us-gov-east-1:812769740018:instance/*",
+            "Condition": {
+                "StringEquals": {
+                    "ec2:ResourceTag/aws:autoscaling:groupName": "aws_gitlab_runner_autoscaling"
+                }
+            }
+        }
+    ]
+}

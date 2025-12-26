@@ -1,0 +1,9 @@
+    [Unit]
+    Description=Gitlab-runner service
+
+    [Service]
+    ExecStart=/usr/local/bin/gitlab-runner "run" "--working-directory" "/home/gitlab-runner" "--config" "/home/gitlab-runner/.gitlab-runner/config.toml" "--service" "gitlab-runner" "--user" "gitlab-runner" "--service" "gitlab-runner" "--syslog" "--user" "gitlab-runner"
+    Restart=on-failure
+
+    [Install]
+    WantedBy=default.target

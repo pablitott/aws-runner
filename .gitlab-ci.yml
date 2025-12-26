@@ -1,0 +1,141 @@
+stages:
+  - test-variables
+  - setup
+  - terraform-destroy
+  - terraform-create
+  - provision
+  - packer
+
+variables:  
+  AWS_SHARED_CREDENTIALS: "$CI_PROJECT_DIR/aws"
+  AWS_SHARED_CREDENTIALS_FILE: "$AWS_SHARED_CREDENTIALS/credentials"
+  AWS_CONFIG_FILE: "$AWS_SHARED_CREDENTIALS/config"
+  AWS_ROLE_SESSION_NAME: "aws-runner-session"
+  AWS_SOURCE_PROFILE: default
+  # CI_DEBUG_TRACE: "true"
+  
+
+environment:
+  tags:
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+  stage: test-variables
+  script:
+    - if [ -z ${AWS_ACCESS_KEY_ID+x} ];     then echo "AWS_ACCESS_KEY is unset";        else echo "AWS_ACCESS_KEY is set";        fi
+    - if [ -z ${AWS_SECRET_ACCESS_KEY+x} ]; then echo "AWS_SECRET_ACCESS_KEY is unset"; else echo "AWS_SECRET_ACCESS_KEY is set"; fi
+    - if [ -z ${AWS_DEFAULT_REGION+x} ];    then echo "AWS_DEFAULT_REGION is unset";    else echo "AWS_DEFAULT_REGION=$AWS_DEFAULT_REGION";    fi
+    # - python --version
+
+
+create_aws_settings_files:
+  stage: setup
+  tags:
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+
+  script:    
+    - if [[ -f $AWS_SHARED_CREDENTIALS_FILE ]]; then rm -r $AWS_SHARED_CREDENTIALS_FILE; fi
+    - if [[ -f $AWS_CONFIG_FILE ]];             then rm -r $AWS_CONFIG_FILE;             fi
+    - export AWS_ROLE_SESSION_NAME="aws-runner-session-$(date +%s)"
+    - mkdir -p $CI_PROJECT_DIR/aws
+    - touch $AWS_SHARED_CREDENTIALS_FILE
+    - touch $AWS_CONFIG_FILE
+    - echo "AWS_DEFAULT_REGION=$AWS_DEFAULT_REGION"
+    - echo "AWS_SOURCE_PROFILE:$AWS_SOURCE_PROFILE"
+    - aws configure set aws_access_key_id $AWS_ACCESS_KEY_ID --profile $AWS_SOURCE_PROFILE
+    - aws configure set aws_secret_access_key $AWS_SECRET_ACCESS_KEY  --profile $AWS_SOURCE_PROFILE
+    - aws configure set region $AWS_DEFAULT_REGION
+    - ls -l $AWS_SHARED_CREDENTIALS_FILE
+  cache:
+    key: "credentials-cache"
+    paths:
+      - $AWS_SHARED_CREDENTIALS/
+
+destroy-resources:
+  tags:
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+  stage: terraform-destroy
+  script:
+    - terraform -chdir=tf init -reconfigure
+    - terraform -chdir=tf refresh
+    # destroy previous resources to avoid duplicates including auto scaling group
+    - terraform -chdir=tf apply -destroy -target aws_instance.ami_runner -target aws_autoscaling_group.aws_gitlab_runner_asg -auto-approve
+  cache:
+    key: "credentials-cache"
+    paths:
+      - $AWS_SHARED_CREDENTIALS
+
+create-resources:
+  tags:
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+  stage: terraform-create
+  script:
+    - terraform -chdir=tf init -reconfigure
+    - terraform -chdir=tf refresh
+    # recreate resources destroyed in previous step
+    - terraform -chdir=tf apply -auto-approve
+  when: delayed
+  start_in: 20 seconds # The job will start 10 seconds after the previous stage completes  artifacts:
+  cache:
+    key: "credentials-cache"
+    paths:
+      - $AWS_SHARED_CREDENTIALS
+  artifacts:
+    paths:
+      - tf/generated_ansible_hosts.yaml
+      - ssh/aws_runner.pem
+  dependencies:
+    - destroy-resources
+
+ansible:
+  tags:
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+  stage: provision
+  script:
+    - echo "AWS_CONFIG_FILE=$AWS_CONFIG_FILE"
+    - echo "AWS_SHARED_CREDENTIALS_FILE=$AWS_SHARED_CREDENTIALS_FILE"
+    - cp $AWS_SHARED_CREDENTIALS_FILE ansible/files
+    - cp $AWS_CONFIG_FILE ansible/files
+    - cd ansible
+    - ansible-playbook gitlab.yaml -i ../tf/generated_ansible_hosts.yaml --ssh-common-args='-o StrictHostKeyChecking=no'
+  cache:
+    key: "credentials-cache"
+    paths:
+      - $AWS_SHARED_CREDENTIALS
+  artifacts:
+    paths:
+      - tf/generated_ansible_hosts.yaml
+      - ssh/aws_runner.pem
+  dependencies:
+    - create-resources
+
+provision_workers:
+  # create the AMI images using packer
+  tags: 
+    # - aws_runner_master
+    # - aws_runner-0
+    - gitlab-runner-0-shell
+  stage: packer
+  when: manual
+  script:
+    - AMI_NAME_PATTERN="${1:-gl_al2023_v1.0}"
+    - AWS_REGION="${2:-us-gov-east-1}"
+    - OWNER_ID="${3:-812769740018}"
+    - cd packer
+    - packer init .
+    - packer build -var "ami_name=$AMI_NAME_PATTERN" -var "aws_region=$AWS_REGION"  .
+  dependencies:
+    - create_aws_settings_files
+  # https://docs.gitlab.com/ci/yaml/#cache
+  cache:
+    key: "credentials-cache"
+    paths:
+            - $AWS_SHARED_CREDENTIALS

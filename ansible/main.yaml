@@ -1,0 +1,173 @@
+---
+- name: pretasks
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Wait for host to come online after reboot
+      ansible.builtin.wait_for_connection:
+        connect_timeout: 20
+        sleep: 5
+        delay: 5
+        timeout: 300
+
+    - name: Ensure remote host is accessible
+      ping: 
+
+- name: Install Gitlab-runner
+  # Reference: Setup Gitlab Runner in AWS Ec2
+  # https://sunilhari.medium.com/setup-gitlab-runner-in-aws-ec2-7f980d3bdfa1
+  gather_facts: false
+  hosts: masters
+  vars_files:
+    - vars.yaml
+  become: yes
+  tasks:
+    - name: download gitlab-runner packages
+      get_url:
+        url: "{{ gitlab_repo_url }}"
+        dest: "{{ gitlab_repo_local_path }}"
+        mode: a+x
+
+    - name: create gitlab-runner user
+      user:
+        name: gitlab-runner
+        shell: /bin/bash
+        system: yes
+        create_home: yes
+      become: yes
+
+    - name: install gitlab runner
+      command: gitlab-runner install --user=gitlab-runner --working-directory=/home/gitlab-runner
+      # args:
+      #   creates: /usr/bin/gitlab-runner
+      become: yes
+      ignore_errors: yes
+      
+    - name: start gitlab-runner service if not started
+      become: yes
+      command: gitlab-runner start
+      # args:
+      #   creates: /etc/systemd/system/gitlab-runner.service
+
+    - name: remove existing config.toml file if any
+      file:
+        path: /home/gitlab-runner/.gitlab-runner/config.toml
+        state: absent
+      become: yes
+      ignore_errors: yes
+    
+    - name: create gitlab-runner for config.toml
+      become: yes
+      become_user: gitlab-runner
+      file:
+        path: "/home/gitlab-runner/.gitlab-runner/"
+        state: directory
+        mode: '0700'
+        
+    - name: Copy gitlab-runner config file for AWS instance
+      become: yes
+      copy:
+        src: gitlab-runner.config.toml
+        dest: /home/gitlab-runner/.gitlab-runner/config.toml
+        owner: gitlab-runner
+        group: gitlab-runner
+        mode: '0644'
+
+    - name: install fleeting plugin gitlab-runner 
+      become: yes
+      become_user: gitlab-runner
+      command: gitlab-runner fleeting install
+      # args:
+        # creates: /etc/systemd/system/gitlab-runner.service
+
+
+    - name: start gitlab_runner service
+      become: yes
+      systemd:
+        name: gitlab-runner
+        state: restarted
+        enabled: yes
+      when: create_runner  # Execute only if create_runner is True
+
+    - name: list currently registered runners
+      become: yes 
+      command: gitlab-runner list
+      register: verify_msg
+      when: create_runner  # Execute only if create_runner is True
+
+    - name: show list of registered runners
+      debug:
+        msg: "{{ verify_msg.stderr_lines }}"
+      when: create_runner  # Execute only if create_runner is True
+
+    -
+
+- name: Install ansible, terraform, packer
+  become: true
+  hosts: runners
+  gather_facts: no
+  tasks: 
+    - command: yum install -y yum-utils
+  
+    - command:  yum-config-manager --add-repo  https://rpm.releases.hashicorp.com/AmazonLinux/hashicorp.repo
+
+    - yum:
+        name: yum-utils
+        state: present
+    - name: install terraform
+      yum:
+        name: terraform
+        state: present
+    - name: install packer
+      yum:
+        name: packer
+        state: present
+    - name: install ansible
+      yum:
+        name: ansible
+        state: latest
+    - name: verify ansible installation
+      command: ansible --version
+      register: ansible_version
+    - debug:
+        msg: "Ansible version is {{ ansible_version['string'] }}"  
+    - name: verify terraform installation
+      command: terraform --version
+      register: terraform_version
+    - debug:
+        msg: "Terraform version is {{ terraform_version.stdout_lines[0] }}"  
+    - name: verify packer installation
+      command: packer --version
+      register: packer_version
+    - debug:
+        msg: "Packer version is {{ packer_version.stdout_lines[0] }}"  
+
+- name: Install docker
+  become: true
+  hosts: masters
+  gather_facts: no
+  tasks: 
+    - command: yum install -y yum-utils
+    - command: yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
+    - name: install docker
+      yum:
+        name: docker
+        state: present
+    - name: start docker service
+      become: yes
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+    - name: add ec2-user to docker group
+      user:
+        name: ec2-user
+        groups: docker
+        append: yes
+    - name: verify docker installation
+      command: docker --version
+      register: docker_version
+    - debug:
+        msg: "Docker version is {{ docker_version.stdout }}"  
+
+  

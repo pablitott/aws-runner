@@ -1,0 +1,127 @@
+---
+- name: Install basic packages
+  hosts: all
+  become: true
+  gather_facts: no
+  tasks:
+    - name: Ping all hosts
+      ansible.builtin.ping:
+    - name: Update all packages to the latest version
+      yum:
+        name: '*'
+        state: latest
+    - name: Install git
+      yum:
+        name: git
+        state: present
+    - name: Verify git installation
+      command: git --version
+      register: git_version
+      changed_when: false
+    - debug:
+        msg: "Git version is {{ git_version['stdout'] }}"
+    - name: Ensure python3-pip is installed
+      package:
+        name: python3-pip
+        state: present
+      when: false  # Disable this task if ansible is installed via OS package manager
+
+- name: Install HashiCorp packages (Terraform, Packer)
+  become: true
+  hosts: all
+  vars:
+    - ansible_python_interpreter : /usr/bin/python3
+  # gather_facts: yes
+  tasks: 
+    - name: Install yum-utils
+      yum:
+        name: yum-utils
+        state: present
+    - name: Add HashiCorp repo
+      command:  yum-config-manager --add-repo  https://rpm.releases.hashicorp.com/AmazonLinux/hashicorp.repo
+    - name: Install terraform
+      yum:
+        name: terraform
+        state: present
+    - name: Verify terraform installation
+      command: terraform --version
+      register: terraform_version
+    - name: Print terraform version
+      debug:
+        msg: "Terraform version is {{ terraform_version.stdout_lines[0] }}"  
+    - name: Install packer
+      yum:
+        name: packer
+        state: present
+    - name: Verify packer installation
+      command: packer --version
+      register: packer_version
+      when: false  # Temporarily disable because this task is taking too long
+    - name: Print packer version
+      debug:
+        msg: "Packer version is {{ packer_version.stdout_lines[0] }}"
+      when: false  # Temporarily disable because this task is taking too long
+
+- name: Install Ansible
+  hosts: all
+  become: true
+  gather_facts: yes
+  tasks:
+    - name: install Ansible using OS package manager (for Amazon Linux 2023 and Amazon Linux 2)
+      command: amazon-linux-extras install -y ansible2
+      when: ansible_distribution == "Amazon" and ansible_distribution_major_version == "2"
+    - name: Install Ansible (for other RedHat-based systems)
+      yum:
+        name: ansible
+        state: present
+      when: ansible_os_family == "RedHat" and not (ansible_distribution == "Amazon" and ansible_distribution_major_version == "2")
+    - name: Verify Ansible installation
+      command: ansible --version
+      register: ansible_version
+      changed_when: false
+    - name: Print Ansible version
+      debug:
+        msg: "Ansible version is {{ ansible_version['string'] }}"
+
+- name: Install docker
+  become: true
+  vars:
+    - ansible_python_interpreter : /usr/bin/python3
+  hosts: all
+  gather_facts: yes
+  tasks: 
+    - name: install docker CE using OS package manager (for Amazon Linux 2023 and Amazon Linux 2)
+      command: amazon-linux-extras install -y docker
+      when: ansible_distribution == "Amazon" and (ansible_distribution_major_version == "2" or ansible_distribution_major_version == "2023")
+    - name: Install docker (for other distributions)  
+      yum:
+        name: docker
+        state: present
+      when: ansible_os_family == "RedHat" and not (ansible_distribution == "Amazon" and (ansible_distribution_major_version == "2" or ansible_distribution_major_version == "2023"))
+    - name: Start docker service
+      become: yes
+      systemd:
+        name: docker
+        state: started
+        enabled: yes
+    - name: Add ec2-user to docker group
+      user:
+        name: ec2-user
+        groups: docker
+        append: yes
+    - name: Verify docker installation
+      command: docker --version
+      register: docker_version
+    - name: Print docker version
+      debug:
+        msg: "Docker version is {{ docker_version.stdout }}"
+    - name: Test docker installation
+      command: docker run hello-world
+      register: docker_test
+      changed_when: false
+    - name: Print docker test output
+      debug:
+        msg: "{{ docker_test.stdout_lines }}"
+
+
+  

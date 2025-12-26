@@ -1,0 +1,33 @@
+[[runners]]
+  name = ${name}
+  url = ${url}
+  token = ${token}
+  id = 215
+  shell = "sh"
+  tags = "aws-runner"
+  executor = "instance"
+
+[runners.autoscaler]
+  plugin = "aws"
+  capacity_per_instance = 1
+  max_use_count = 1
+  max_instances = 4
+
+ [runners.autoscaler.plugin_config] # plugin specific configuration (see plugin documentation)
+    name             = "aws_gitlab_runner_autoscaling"                # AWS Autoscaling Group name
+    profile          = "default"    # optional, default is 'default'
+    config_file      = "/home/ec2-user/.aws/config"      # optional, default is '~/.aws/config'
+    credentials_file = "/home/ec2-user/.aws/credentials" # optional, default is '~/.aws/credentials'
+    region           = ${region}
+    gitlab_runner_instance_type    = ${gitlab_runner_instance_type  }
+    ami_id           = ${ami}
+
+
+
+ [runners.autoscaler.connector_config]
+    username          = "ec2-user"
+    use_external_addr = true
+
+  [[runners.autoscaler.policy]]
+    idle_count = 5
+    idle_time = "20m0s"

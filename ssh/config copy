@@ -1,0 +1,13 @@
+Host *
+    StrictHostKeyChecking no
+    UserKnownHostsFile /dev/null
+    LogLevel QUIET
+    User ec2-user
+    PreferredAuthentications publickey
+    IdentityFile ~/aws-runner/ssh/aws_runner.pem
+    IdentitiesOnly yes
+
+Host aws_runner-0
+    HostName 16.64.2.233
+Host aws_runner-1
+    HostName 18.254.254.172

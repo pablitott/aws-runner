@@ -1,0 +1,37 @@
+concurrent = 4
+check_interval = 0
+connection_max_age = "15m0s"
+shutdown_timeout = 0
+
+[session_server]
+  session_timeout = 1800
+
+[[runners]]
+  name = "aws_runner-0"
+  url = "https://gitlab.sgssnrl.network"
+  id = 215
+  token = "glrt-t1_jnuis1otp8zmx3ubihjS"
+  token_obtained_at = 2026-09-12T17:42:00Z
+  token_expires_at = 0001-01-01T00:00:00Z
+  executor = "shell"
+  request_concurrency=2
+  [runners.cache]
+    MaxUploadedArchiveSize = 0
+    [runners.cache.s3]
+    [runners.cache.gcs]
+    [runners.cache.azure]
+
+[[runners]]
+  name = "aws-gitlab-runner-0-shell"
+  url = "https://gitlab.sgssnrl.network"
+  id = 220
+  token = "glrt-t3_zHFoo3GX_WoS7xUt--xM"
+  token_obtained_at = 2025-10-06T14:21:25Z
+  token_expires_at = 0001-01-01T00:00:00Z
+  executor = "shell"
+  request_concurrency=2
+  [runners.cache]
+    MaxUploadedArchiveSize = 0
+    [runners.cache.s3]
+    [runners.cache.gcs]
+    [runners.cache.azure]

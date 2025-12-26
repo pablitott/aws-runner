@@ -1,0 +1,54 @@
+# https://docs.gitlab.com/runner/configuration/advanced-configuration/#the-runnersinstance-section
+# https://docs.gitlab.com/runner/configuration/advanced-configuration/#long-polling-issues
+
+# Temporaly this file is hard coded for master Gilab-runner
+# Gitlab-runner-master is the ec2-instnce in charge to control tghe gitlab runner instances
+# in Ansible process copy thos file to /etc/gitlab-runner/config.toml
+# Actions for Gitlab-runner service
+    # to run ans show the logs : gitlab-runner run
+    # To reinitialize: gitlab-runner reinitialize
+
+# Gitlab-runner is a service so it no need to run manually as the line above
+
+concurrent = 100
+loglevel   = "warning"
+log_format = "text"
+check_interval = 3 # Value in seconds
+
+[[runners]]
+  name = "aws_runner-master"
+  url = "https://gitlab.sgssnrl.network"
+  token = "glrt-t3_uUjDSHkXDMNVZa7use6J"   # Project runner
+  id = 219
+  tags = "aws_runner_master"
+  shell = "sh"
+  executor = "instance"
+  request_concurrency = 4
+  limit = 10
+
+# https://docs.gitlab.com/runner/executors/instance/
+[runners.autoscaler]
+  plugin = "aws"
+  capacity_per_instance = 10    # The number of jobs that can be executed concurrently by a single instance.
+  max_use_count = 100           # The maximum number of times an instance can be used before it is scheduled for removal
+  max_instances =3              # The maximum number of instances that are allowed, this is regardless of the instance state (pending, running, deleting). Default: 0 (unlimited).
+
+ [runners.autoscaler.plugin_config] # plugin specific configuration (see plugin documentation)
+    name             = "aws_gitlab_runner_autoscaling"                # AWS Autoscaling Group name
+    # enable following settings when use local AWS user
+    # profile          = "default"                     # optional, default is 'default'
+    # config_file      = "/home/ec2-user/.aws/config"      # optional, default is '~/.aws/config'
+    # credentials_file = "/home/ec2-user/.aws/credentials" # optional, default is '~/.aws/credentials'
+    region           = "us-gov-east-1"
+    instance_type    = "t3.micro"
+    ami_id           = "ami-0209d523a6e962956" # Replace with your desired AMI ID
+
+
+
+ [runners.autoscaler.connector_config]
+    # username          = "ec2-user"
+    use_external_addr = true
+
+  [[runners.autoscaler.policy]]
+    idle_count = 5
+    idle_time = "20m0s"

@@ -1,0 +1,31 @@
+---
+create_runner: True
+delete_runner: True
+aws_credentials_file : "credentials"
+aws_config_file : "config"
+gitlab_repo_url: https://gitlab-runner-downloads.s3.amazonaws.com/latest/binaries/gitlab-runner-linux-amd64
+ssh_public_key_path: ~/aws-runner/ssh/aws_runner.pub
+gitlab_repo_local_path: /usr/bin/gitlab-runner # must be    /usr/local/bin/gitlab-runner
+gitlab_runner_toml_path: /home/gitlab-runner/.gitlab-runner   
+# gitlab_runner_toml_path: /etc/gitlab-runner
+gitlab_runner_user: gitlab-runner
+gitlab_runner_home: /home/gitlab-runner
+gitlab_runner_group: gitlab-runner
+gitlab_runner_shell: bash
+gitlab_runner_executable: gitlab-runner    # the the full path
+gitlab_runner_service: gitlab-runner
+gitlab_runner_state: started
+gitlab_runner_enabled: true
+gitlab_runner_tags: "aws,ec2"
+gitlab_runner_executor: "shell"
+gitlab_runner_lock: false # Lock the runner to current project
+gitlab_runner_run_untagged: true
+gitlab_runner_access_level: "not_protected" # "not_protected" or "ref_protected"
+gitlab_runner_max_builds: 0 # 0 means unlimited
+gitlab_runner_environment: []
+gitlab_runner_docker_image: "docker:latest"
+gitlab_runner_docker_privileged: true
+gitlab_runner_docker_volumes:
+  - /var/run/docker.sock:/var/run/docker.sock
+  - /cache:/cache
+aws_region: us-gov-east-1

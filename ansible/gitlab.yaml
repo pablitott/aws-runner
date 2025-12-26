@@ -1,0 +1,237 @@
+---
+- name: pretasks
+  hosts: all
+  gather_facts: true
+  tasks:
+    - name: Wait for host to come online after reboot
+      ansible.builtin.wait_for_connection:
+        connect_timeout: 20
+        sleep: 5
+        delay: 5
+        timeout: 300
+
+    - name: Ensure remote host is accessible
+      ping: 
+
+- name: "Create automation user"
+  hosts: runners
+  # become: yes
+  vars_files:
+    - vars.yaml
+  vars:
+    XDG_RUNTIME_USER: /run/user
+    DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/$UID/bus
+  tags: automation
+  tasks:
+    - name: remove automation user
+      user:
+        name: "automation"
+        state: absent
+        remove: yes
+      become: yes
+      # ignore_errors: true
+
+    - name: "add automation user"
+      user:
+        name: "automation"
+        state: present
+        system: yes
+        home: "/home/automation"
+        shell: /bin/bash
+        comment: 'Automation user to service gitlab-runner'
+        create_home: true
+      become: yes
+
+    - name: Add user to sudoers file
+      lineinfile:
+        path: /etc/sudoers
+        regexp: "{{ gitlab_runner_user }}"
+        line: "{{ gitlab_runner_user }} ALL=(ALL) NOPASSWD: ALL"
+        validate: 'visudo -cf %s'
+
+    - name: "create system variables for automation user"
+      lineinfile:
+        path: /home/automation/.bashrc
+        line: |
+          export XDG_RUNTIME_DIR={{XDG_RUNTIME_USER}}/$UID
+          export DBUS_SESSION_BUS_ADDRESS={{DBUS_SESSION_BUS_ADDRESS}}
+        insertafter: EOF
+        state: present
+      become: yes
+      become_user: automation
+
+    - name: get user id
+      shell: id -u automation
+      register: user_id
+      become: yes
+
+    - name: debug values
+      debug:
+        msg: "USER_ID={{ user_id.stdout }}"
+      become: yes
+      become_user: automation
+
+    - name: start dbus service for automation user
+      shell: |
+        USER_UID=$(id -u automation)
+        export XDG_RUNTIME_DIR=/run/user/$USER_UID
+        export DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$USER_UID/bus
+        mkdir -p $XDG_RUNTIME_DIR
+        chmod 700 $XDG_RUNTIME_DIR
+        sudo systemctl start user@${USER_UID}.service
+      become: yes
+      become_user: automation
+
+    - name: start user dbus service
+      systemd:
+        name: "user@{{ user_id.stdout }}.service"
+        state: started
+        enabled: yes
+      become: yes
+      become_user: automation
+
+    - name: reload daemon
+      shell: |
+        systemctl --user daemon-reload
+      become: yes
+      become_user: automation
+      environment:
+        XDG_RUNTIME_DIR: /run/user/{{ user_id.stdout }}
+        DBUS_SESSION_BUS_ADDRESS: unix:path=/run/user/{{ user_id.stdout }}/bus
+      # TODO: find why is not working
+
+
+- name: "Install and register gitlab-runner"
+  hosts: masters
+  tags: runner
+  become: yes
+  vars_files:
+    - vars.yaml
+  tasks:
+    - name: remove gitlab-runner user
+      user:
+        name: "gitlab-runner"
+        state: absent
+        remove: yes
+      become: yes
+      # ignore_errors: true
+
+    - name: Get file status
+      ansible.builtin.stat:
+        path: "{{ gitlab_repo_local_path }}"
+      register: file_status
+      ignore_errors: true
+
+    - name: get existing {{ gitlab_runner_service }} version
+      shell: "{{ gitlab_runner_service}} --version"
+      register: gitlab_version
+      when: file_status.stat.exists
+
+    - name: show existing {{ gitlab_runner_service }} version
+      debug:
+        msg: "Gitlab existing {{ gitlab_version.stdout_lines[0] }}"
+      when: file_status.stat.exists
+
+    - name: stop {{ gitlab_runner_service }} service
+      become: yes
+      shell: "{{ gitlab_runner_service }} stop"
+      when: file_status.stat.exists
+      ignore_errors: true
+
+    - name: uninstall {{ gitlab_runner_service }} service
+      become: yes
+      shell: "{{ gitlab_runner_service }} uninstall"
+      when: file_status.stat.exists
+      ignore_errors: true
+
+    - name: remove existing toml file
+      become: yes
+      file:
+        path: "{{ gitlab_runner_toml_path }}/config.toml"
+        state: absent
+
+    - name: download {{ gitlab_runner_service }} packages
+      get_url:
+        url: "{{ gitlab_repo_url }}"
+        dest: /usr/bin/{{ gitlab_runner_user }}
+        mode: a+x
+        force: yes
+
+    - name: "add {{ gitlab_runner_user }} user"
+      user:
+        name: "{{ gitlab_runner_user }}"
+        state: present
+        # group: "{{ gitlab_runner_group }}"
+        system: yes
+        home: "{{ gitlab_runner_home }}"
+        shell: /bin/bash
+        comment: 'GitLab Runner'
+        create_home: true
+
+    # https://www.google.com/search?q=ansible+install+gitlab-runner+in+a+non+root+user&oq=ansible+install+gitlab-runner&gs_lcrp=EgZjaHJvbWUqBggAEEUYOzIGCAAQRRg7MgYIARBFGDkyBggCEEUYQNIBCDUyMTZqMGo0qAIAsAIB&sourceid=chrome&ie=UTF-8
+    # https://www.google.com/search?q=linux+install+a+service+in+a+non+root+user&oq=linux+install+a+service+in+a+non+root+user&gs_lcrp=EgZjaHJvbWUyBggAEEUYOdIBCTEzODE1ajBqN6gCCLACAQ&sourceid=chrome&ie=UTF-8
+    # https://www.google.com/search?q=ansible+install+gitlab-runner+in+a+non+root+user&oq=ansible+install+gitlab-runner+in+a+non+root+user&gs_lcrp=EgZjaHJvbWUyBggAEEUYOdIBCTIxNzQ2ajBqN6gCCLACAQ&sourceid=chrome&ie=UTF-8
+    - name: Add user to sudoers file
+      lineinfile:
+        path: /etc/sudoers
+        regexp: "{{ gitlab_runner_user }}"
+        line: "{{ gitlab_runner_user }} ALL=(ALL) NOPASSWD: ALL"
+        validate: 'visudo -cf %s'
+      when: false
+
+    - name: Installing {{ gitlab_runner_service }} service
+      become: yes
+      command: "{{ gitlab_repo_local_path }} install --user={{ gitlab_runner_user }} --working-directory={{ gitlab_runner_home }}"
+
+    - name: Modify gitlab-runner systemd service file to run as non-root user
+      lineinfile:
+        path: /etc/systemd/system/gitlab-runner.service
+        regexp: "^User="
+        line: "User=gitlab-runner"
+        insertafter: "^Description="
+      become: yes
+
+    - name: create {{ gitlab_runner_user }} folder for config.toml
+      become: yes
+      become_user: "{{ gitlab_runner_user }}"
+      file:
+        path: "{{ gitlab_runner_toml_path }}"
+        state: directory
+        owner: "{{ gitlab_runner_user }}"
+        group: "{{ gitlab_runner_group }}"
+        mode: '0700'
+        
+    - name: Copy gitlab-runner config file for AWS instance
+      become: yes
+      copy:
+        src: gitlab-runner.config.toml
+        dest: "{{ gitlab_runner_toml_path }}/config.toml"
+        owner: "{{ gitlab_runner_user }}"
+        group: "{{ gitlab_runner_group }}"
+        mode: '0644'
+
+    - name: Reload systemd daemon
+      # become: yes
+      systemd:
+        daemon_reload: yes
+
+    - name: Start and enable GitLab Runner service
+      # become: yes
+      systemd:
+        name: gitlab-runner
+        state: started
+        enabled: yes
+
+    - name: start {{ gitlab_runner_service }} service
+      systemd:
+        name: gitlab-runner
+        state: restarted
+
+    - name: install fleeting plugin gitlab-runner 
+      command: "{{ gitlab_repo_local_path }} fleeting install"
+      become: yes
+
+    - name: Restart gitlab-runner
+      systemd:
+        name: gitlab-runner
+        state: restarted
